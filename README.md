@@ -1,26 +1,25 @@
 <p align="center">
-  <img src="https://img.shields.io/github/v/release/evsar3/sshfs-win-manager?sort=semver">
-  <img src="https://img.shields.io/github/downloads/evsar3/sshfs-win-manager/total">
-  <img src="https://img.shields.io/github/issues-raw/evsar3/sshfs-win-manager/bug?color=red">
-  <a href="https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=HXZUJ8WX47238" style="margin-left: 50px; vertical-align: middle;">
-    <img src="https://www.paypalobjects.com/en_US/i/btn/btn_donate_LG.gif" alt="Donate" title="PayPal - The safer, easier way to pay online!">
-  </a>
+  <img src="https://img.shields.io/github/v/release/grollcake/sshfs-win-manager?sort=semver" alt="Latest release">
+  <img src="https://img.shields.io/github/downloads/grollcake/sshfs-win-manager/total" alt="Downloads">
 </p>
 
 # SSHFS-Win Manager
 
 ## Introduction 
-SSHFS-Win Manager is a GUI (graphics user interface) for SSHFS on Windows (comming soon for other platforms).
+SSHFS-Win Manager is a GUI (graphical user interface) for SSHFS on Windows.
+
+This is a fork of [evsar3/sshfs-win-manager](https://github.com/evsar3/sshfs-win-manager) by Evandro Araujo. It fixes connections on Windows 11 versions that no longer include WMIC, and has a redesigned interface for managing connections. See the [releases](https://github.com/grollcake/sshfs-win-manager/releases) for all changes.
 
 ## Installation
 **Step 1**  
 
 Install SSHFS-Win on your Windows computer.  
-Follow their [installation instructions](https://github.com/billziss-gh/sshfs-win/blob/master/README.md) before continuing.  
+Follow their [installation instructions](https://github.com/winfsp/sshfs-win/blob/master/README.md) before continuing.  
 
 **Step 2**  
 
-Once SSHFS-Win is installed, [**download the lastest sshfs-win-manager**](https://github.com/evsar3/sshfs-win-manager/releases/latest) from the [releases](https://github.com/evsar3/sshfs-win-manager/releases) section and install it.  
+Once SSHFS-Win is installed, [**download the latest sshfs-win-manager**](https://github.com/grollcake/sshfs-win-manager/releases/latest) and install it.  
+The installer is not code signed, so Windows may show a SmartScreen warning.  
 
 **Step 3**  
 
@@ -28,7 +27,7 @@ Add your connections and enjoy!
 
 ## Features
 
-- Electron-based application. [Electron](https://github.com/electron/electron) is the same engine that powers [Visual Studio Code](https://github.com/microsoft/vscode), [Discord](https://discordapp.com/), [GitKraken](https://www.gitkraken.com/) and [many more](https://www.electronjs.org/apps).
+- Electron-based application. [Electron](https://github.com/electron/electron) is the same engine that powers [Visual Studio Code](https://github.com/microsoft/vscode), [Discord](https://discordapp.com/), [GitKraken](https://www.gitkraken.com/) and many more.
 
 - User-friendly and intuitive interface
 
@@ -41,35 +40,41 @@ Add your connections and enjoy!
 - Close to system tray
 - Quick debug tool
 - Supports advanced command line params
-- Easily duplicate connections
-- Reorder connections
+- Duplicate connections, and undo deleting them
+- Reorder connections by dragging
 - Connection debug log
 
 ## Screenshots
-![Main Window](https://user-images.githubusercontent.com/1992754/179056109-a0df5872-f187-40b1-895c-9ef57abd5fe7.png)  
-*Main Window*
+<img src="docs/screenshots/main-window.png" alt="Main window with three connections" width="675">
 
-![Add Connection](https://user-images.githubusercontent.com/1992754/179056126-0f767346-fe93-48fc-9ceb-3514b0b7b386.png)  
+*Main window*
+
+<img src="docs/screenshots/edit-connection.png" alt="Connection tab of the edit window" width="405"> <img src="docs/screenshots/edit-connection-advanced.png" alt="Advanced tab of the edit window" width="405">
+
 *Add & edit connections*
-
-![Open mounted drive](https://user-images.githubusercontent.com/1992754/179056142-3d368a65-f9c6-4232-86d6-bb8db6eff556.png)  
-*Explore mounted drive*
 
 ![System tray](https://user-images.githubusercontent.com/1992754/179056152-9a7088c4-f23a-4c0d-b70b-1ccf879897fb.png)  
 *Close to system tray*
 
-## Bugs & help
-If you have any question or a bug report please open a [new issue](https://github.com/evsar3/sshfs-win-manager/issues/new)
+## Building
+Tested with Node.js 22 on Windows. In PowerShell:
 
-## Contributing
-If you want to contribute with this project, please see the [contributing guide-lines](https://github.com/evsar3/sshfs-win-manager/blob/master/CONTRIBUTING.md)  
-If you just want to build or compile this project see instructions [here](https://github.com/evsar3/sshfs-win-manager/blob/master/CONTRIBUTING.md#building-and-compiling)
+```powershell
+npm install --ignore-scripts --legacy-peer-deps
+node node_modules/electron/install.js
+
+# webpack 4 needs this on Node.js 17 and later
+$env:NODE_OPTIONS = '--openssl-legacy-provider'
+npm run build
+```
+
+The installer is written to `build/release`. Use `npm run build:dir` to only create the unpacked app in `build/release/win-unpacked`.
 
 ## Donation
-If you like this project, please consider [making a donation](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=HXZUJ8WX47238). 100% of the founds will be revert for <u>charity</u>.
+Donations go to the author of the original project, who passes them on to charity: [make a donation](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=HXZUJ8WX47238).
 
 ## Notes
-<sup>1</sup> This software stores your password in a plain json file. If there is any concerns on storing your password that way, please use one of the other authentication methods. See issue #28
+<sup>1</sup> This software stores your password in a plain json file. If there is any concerns on storing your password that way, please use one of the other authentication methods. See [issue #28](https://github.com/evsar3/sshfs-win-manager/issues/28) of the original project
 
 ## License
 MIT License

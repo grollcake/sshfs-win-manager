@@ -2,4 +2,4 @@
 
 This file is being written.
 
-For informations on how to build this project, see issue #43
+For information on how to build this project, see [Building](README.md#building)
