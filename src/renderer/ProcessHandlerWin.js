@@ -1,4 +1,4 @@
-import { exec, spawn } from 'child_process'
+import { exec, execFile, spawn } from 'child_process'
 
 import { dirname } from 'path'
 import { existsSync as fileExistsSync } from 'fs'
@@ -6,6 +6,10 @@ import { existsSync as fileExistsSync } from 'fs'
 class ProcessHandlerWin {
   constructor (settings) {
     this.settings = settings
+
+    // Mount points of running or starting processes. A starting process doesn't
+    // show up as a logical drive yet, so 'auto' must skip these as well
+    this.reservedMountPoints = []
   }
 
   create (conn) {
@@ -14,13 +18,24 @@ class ProcessHandlerWin {
         this.settings.sshfsBinary = this.settings.sshfsBinary.replace(/sshfs-win\.exe$/, 'sshfs.exe')
       }
 
+      if (!fileExistsSync(this.settings.sshfsBinary)) {
+        reject(new Error(`SSHFS binary not found at "${this.settings.sshfsBinary}". Check your settings`)); return
+      }
+
       let mountPoint = conn.mountPoint
 
       if (mountPoint === 'auto') {
-        mountPoint = await this.getFirstAvailableDriveLetter(conn.preferredMountPoint)
+        try {
+          mountPoint = await this.getFirstAvailableDriveLetter(conn.preferredMountPoint)
+        } catch (error) {
+          reject(error); return
+        }
 
         conn.preferredMountPoint = mountPoint
       }
+
+      // Must run right after the lookup, with no await in between
+      this.reservedMountPoints.push(mountPoint)
 
       let cmdArgs = [
         `${conn.user}@${conn.host}:${conn.folder}`,
@@ -32,10 +47,6 @@ class ProcessHandlerWin {
         '-oStrictHostKeyChecking=no',
         '-oUserKnownHostsFile=/dev/null'
       ]
-
-      if (!fileExistsSync(this.settings.sshfsBinary)) {
-        reject(new Error(`SSHFS binary not found at "${this.settings.sshfsBinary}". Check your settings`)); return
-      }
 
       if (conn.advanced.customCmdlOptionsEnabled) {
         let optionalArgs = []
@@ -72,7 +83,10 @@ class ProcessHandlerWin {
         ]
       }
 
-      if (conn.advanced.reconnect && (!conn.advanced.customCmdlOptionsEnabled && !conn.advanced.customCmdlOptions.includes('-oreconnect'))) {
+      const hasCustomReconnect = conn.advanced.customCmdlOptionsEnabled &&
+        conn.advanced.customCmdlOptions.some(arg => arg.name === 'reconnect')
+
+      if (conn.advanced.reconnect && !hasCustomReconnect) {
         cmdArgs.push('-oreconnect')
       }
 
@@ -123,7 +137,15 @@ class ProcessHandlerWin {
         }
       })
 
+      process.on('error', error => {
+        this.releaseMountPoint(mountPoint)
+
+        reject(error)
+      })
+
       process.on('close', exitCode => {
+        this.releaseMountPoint(mountPoint)
+
         console.log(`{${conn.uuid}}`, 'exit:', exitCode)
 
         if (debugOutput.includes('no such identity')) {
@@ -151,6 +173,14 @@ class ProcessHandlerWin {
     })
   }
 
+  releaseMountPoint (mountPoint) {
+    const index = this.reservedMountPoints.indexOf(mountPoint)
+
+    if (index !== -1) {
+      this.reservedMountPoints.splice(index, 1)
+    }
+  }
+
   terminate (pid) {
     return new Promise(resolve => {
       exec(`taskkill /PID ${pid} /T /F`, () => {
@@ -175,76 +205,62 @@ class ProcessHandlerWin {
     })
   }
 
-  getChildProcessPid (parentPid) {
+  // WMIC is no longer shipped with recent Windows 11 releases, so use PowerShell instead
+  runPowerShell (command) {
     return new Promise((resolve, reject) => {
-      exec(`wmic process where '(name="sshfs.exe" and parentprocessid=${parentPid})' get processid /value`, (err, stdout) => {
-        if (!err) {
-          resolve(parseInt(stdout.toString().trim().split('=')[1]))
+      const args = ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; ${command}`]
+
+      execFile('powershell.exe', args, { windowsHide: true }, (err, stdout) => {
+        if (err) {
+          reject(err)
         } else {
-          reject(new Error('Process not found'))
+          resolve(stdout.toString().trim())
         }
       })
     })
   }
 
-  getLastSpawnedProcess () {
-    return new Promise((resolve, reject) => {
-      exec(`wmic process where '(name="sshfs.exe")' get processid, creationdate /value`, (err, stdout) => {
-        if (!err) {
-          let data = stdout.toString().trim().split('\n')
-          let pid = null
-          let creationDate = null
+  async getChildProcessPid (parentPid) {
+    const pid = parseInt(await this.runPowerShell(
+      `Get-CimInstance Win32_Process -Filter "Name='sshfs.exe' AND ParentProcessId=${parentPid}" | Select-Object -First 1 -ExpandProperty ProcessId`
+    ))
 
-          data.forEach(item => {
-            let itemParts = item.split('=')
+    if (isNaN(pid)) {
+      throw new Error('Process not found')
+    }
 
-            let key = itemParts[0].trim().toLowerCase()
-            let value = itemParts[1].trim().toLowerCase()
-
-            if (key === 'processid') {
-              pid = parseInt(value)
-            }
-
-            if (key === 'creationdate') {
-              let year = parseInt(value.substr(0, 4))
-              let month = parseInt(value.substr(4, 2)) - 1
-              let day = parseInt(value.substr(6, 2))
-              let hours = parseInt(value.substr(8, 2))
-              let minutes = parseInt(value.substr(10, 2))
-              let seconds = parseInt(value.substr(13, 2))
-
-              creationDate = new Date(year, month, day, hours, minutes, seconds)
-            }
-          })
-
-          resolve({ pid, creationDate })
-        } else {
-          reject(new Error('Process not found'))
-        }
-      })
-    })
+    return pid
   }
 
-  getFirstAvailableDriveLetter (preferredMountPoint = null) {
-    return new Promise((resolve, reject) => {
-      exec(`wmic logicaldisk get name`, (err, stdout) => {
-        const driveLetters = 'DEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+  async getLastSpawnedProcess () {
+    const output = await this.runPowerShell(
+      `Get-CimInstance Win32_Process -Filter "Name='sshfs.exe'" | Sort-Object CreationDate | Select-Object -Last 1 | ForEach-Object { '{0}|{1:o}' -f $_.ProcessId, $_.CreationDate }`
+    )
 
-        if (!err) {
-          const drivers = stdout.toString().trim().split('\n').slice(1)
-            .map(i => i.substr(0, 1).toUpperCase())
-          const availableDriveLetters = driveLetters.filter(i => !drivers.includes(i))
+    if (!output) {
+      throw new Error('Process not found')
+    }
 
-          if (preferredMountPoint && availableDriveLetters.includes(preferredMountPoint.substr(0, 1))) {
-            resolve(preferredMountPoint)
-          } else {
-            resolve(availableDriveLetters[0] + ':')
-          }
-        } else {
-          reject(new Error('Process not found'))
-        }
-      })
-    })
+    const [pid, creationDate] = output.split('|')
+
+    return { pid: parseInt(pid), creationDate: new Date(creationDate) }
+  }
+
+  async getFirstAvailableDriveLetter (preferredMountPoint = null) {
+    const output = await this.runPowerShell('[Environment]::GetLogicalDrives()')
+
+    const usedDriveLetters = [...output.split('\n'), ...this.reservedMountPoints].map(i => i.trim().substr(0, 1).toUpperCase())
+    const availableDriveLetters = 'DEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(i => !usedDriveLetters.includes(i))
+
+    if (availableDriveLetters.length === 0) {
+      throw new Error('No drive letter available')
+    }
+
+    if (preferredMountPoint && availableDriveLetters.includes(preferredMountPoint.substr(0, 1))) {
+      return preferredMountPoint
+    }
+
+    return availableDriveLetters[0] + ':'
   }
 }
 

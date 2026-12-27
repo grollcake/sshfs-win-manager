@@ -16,7 +16,8 @@
         </p>
         <p>
           Version: {{appVersion}}<br>
-          Author: Evandro Araujo (<a href="https://github.com/evsar3">@evsar3</a>)
+          Author: Evandro Araujo (<a href="https://github.com/evsar3">@evsar3</a>)<br>
+          Modified by: Grollcake (<a href="https://github.com/grollcake/sshfs-win-manager">@grollcake</a>)
         </p>
         <p>This program is licensed under <a href="https://opensource.org/licenses/MIT">MIT license</a></p>
         <p>This program contains parts of following open-source projects:

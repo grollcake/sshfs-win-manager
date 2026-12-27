@@ -4,14 +4,21 @@
       <div class="left">
         <div class="connection-list" :class="{'has-debug-panel': appSettings.showDebugPanel}">
           <div v-if="!hasConnections" class="no-data">
-            <h1>No servers added yet</h1>
-            <p>Try clicking at 'Add Server' in the panel aside</p>
+            <h1>No connections yet</h1>
+            <p>Click 'Add Connection' to set up your first one</p>
           </div>
 
           <draggable :list="connections" @end="updateConnectionList" chosenClass="highlight-item" dragClass="hide-dragging-item" handle=".grip" animation="200">
-            <ConnectionItem v-for="conn in connections" :key="conn.uuid" :conn="conn" :mode="listMode" @connect="connect" @disconnect="disconnect" @open="openLocal" @edit="editConnection" @delete="deleteConnection" @clone="cloneConnection"/>
+            <ConnectionItem v-for="conn in connections" :key="conn.uuid" :conn="conn" @connect="connect" @disconnect="disconnect" @edit="editConnection"/>
           </draggable>
         </div>
+
+        <transition name="toast">
+          <div v-if="deletedConnection" class="toast" :class="{'above-debug-panel': appSettings.showDebugPanel}" role="status">
+            <span class="message">Deleted '{{deletedConnection.conn.name}}'</span>
+            <button type="button" @click="undoDelete">Undo</button>
+          </div>
+        </transition>
 
         <div v-show="appSettings.showDebugPanel" class="debug-panel">
           <div class="title">DEBUG OUTPUT</div>
@@ -28,20 +35,9 @@
       </div>
 
       <div class="right">
-        <button class="btn" :disabled="listMode !== 'none'" @click="addNewConnection">
+        <button class="btn" @click="addNewConnection">
           <Icon icon="plus"/>
           Add Connection
-        </button>
-
-        <div class="sep"></div>
-
-        <button class="btn" :class="{ 'active': isEditModeEnabled }" :disabled="!hasConnections" @click="toggleEditMode">
-          <Icon icon="pen"/>
-          Edit mode
-        </button>
-        <button class="btn" :class="{ 'active': isDeleteModeEnabled }" :disabled="!hasConnections" @click="toggleDeleteMode">
-          <Icon icon="trashCan"/>
-          Delete mode
         </button>
 
         <div class="bottom-actions">
@@ -67,8 +63,6 @@
 import fs from 'fs'
 import { remote, clipboard } from 'electron'
 
-import { v4 as uuid } from 'uuid'
-
 import draggable from 'vuedraggable'
 
 import ProcessManager from '@/ProcessManager'
@@ -92,25 +86,20 @@ export default {
   },
 
   methods: {
-    toggleDeleteMode () {
-      this.listMode = this.listMode === 'delete' ? 'none' : 'delete'
-    },
-
-    toggleEditMode () {
-      this.listMode = this.listMode === 'edit' ? 'none' : 'edit'
-    },
-
     connect (conn) {
       conn.status = 'connecting'
 
       const connect = c => {
         ProcessManager.create(c).then(pid => {
-          conn.pid = pid
-          conn.status = 'connected'
+          const current = this.getCurrentConnection(conn)
+
+          current.pid = pid
+          current.status = 'connected'
+          current.preferredMountPoint = c.preferredMountPoint
 
           this.updateConnectionList()
         }).catch(error => {
-          conn.status = 'disconnected'
+          this.getCurrentConnection(conn).status = 'disconnected'
 
           this.updateConnectionList()
 
@@ -161,14 +150,10 @@ export default {
       })
     },
 
-    openLocal (path) {
-      remote.shell.openItem(path)
-    },
-
     addNewConnection () {
       const window = windowManager.createNew('add-new-connection-window', '', '/index.html#add-new-connection', null, {
-        height: 770,
-        width: 500,
+        height: 700,
+        width: 540,
         useContentSize: true,
         frame: false,
         maximizable: false,
@@ -185,8 +170,8 @@ export default {
 
     editConnection (conn) {
       const window = windowManager.createNew('edit-connection-window', '', `/index.html#edit-connection/${conn.uuid}`, null, {
-        height: 770,
-        width: 500,
+        height: 700,
+        width: 540,
         useContentSize: true,
         frame: false,
         maximizable: false,
@@ -201,25 +186,29 @@ export default {
       })
     },
 
-    cloneConnection (conn) {
-      const connCopy = {...conn}
-
-      const randName = Math.random().toString(30).substr(-4)
-
-      connCopy.uuid = uuid()
-      connCopy.name += ` (copy-${randName})`
-
-      this.$store.dispatch('ADD_CONNECTION', connCopy)
-    },
-
     deleteConnection (conn) {
+      const index = this.connections.findIndex(a => a.uuid === conn.uuid)
+
       this.$store.dispatch('DELETE_CONNECTION', conn)
 
-      setTimeout(() => {
-        if (this.connections.length === 0) {
-          this.listMode = 'none'
-        }
-      }, 200)
+      this.deletedConnection = { conn, index }
+
+      clearTimeout(this.undoTimer)
+      this.undoTimer = setTimeout(() => {
+        this.deletedConnection = null
+      }, 8000)
+    },
+
+    undoDelete () {
+      const { conn, index } = this.deletedConnection
+      const connections = [...this.connections]
+
+      connections.splice(index, 0, conn)
+
+      this.$store.dispatch('REFRESH_CONNECTIONS', connections)
+
+      clearTimeout(this.undoTimer)
+      this.deletedConnection = null
     },
 
     settings () {
@@ -242,7 +231,7 @@ export default {
 
     about () {
       const window = windowManager.createNew('about-window', '', '/index.html#about', null, {
-        height: 350,
+        height: 380,
         width: 550,
         useContentSize: true,
         frame: false,
@@ -281,6 +270,12 @@ export default {
       })
     },
 
+    // The store replaces the connection objects on every refresh, so a reference
+    // kept during an async operation may no longer be the displayed one
+    getCurrentConnection (conn) {
+      return this.connections.find(a => a.uuid === conn.uuid) || conn
+    },
+
     getConnectionByPid (pid) {
       return this.connections.find(a => a.pid === pid)
     },
@@ -305,14 +300,6 @@ export default {
       return this.connections.length > 0
     },
 
-    isEditModeEnabled () {
-      return this.listMode === 'edit'
-    },
-
-    isDeleteModeEnabled () {
-      return this.listMode === 'delete'
-    },
-
     isDev () {
       return process.env.NODE_ENV === 'development'
     },
@@ -328,7 +315,7 @@ export default {
 
   data () {
     return {
-      listMode: 'none',
+      deletedConnection: null,
       runningInBackgroundNotificationShowed: false,
       debugOutput: ''
     }
@@ -362,6 +349,15 @@ export default {
       }
     })
 
+    // Sent by the edit window
+    windowManager.bridge.on('delete-connection', uuid => {
+      const conn = this.connections.find(a => a.uuid === uuid)
+
+      if (conn) {
+        this.deleteConnection(conn)
+      }
+    })
+
     ProcessManager.on('terminated', pid => {
       let conn = this.getConnectionByPid(pid)
 
@@ -383,22 +379,38 @@ export default {
     })
 
     ProcessManager.on('timeout', conn => {
-      if (fs.existsSync(conn.mountPoint)) {
+      const mountPoint = conn.mountPoint === 'auto' ? conn.preferredMountPoint : conn.mountPoint
+
+      if (mountPoint && fs.existsSync(mountPoint)) {
         ProcessManager.getLastSpawnedProcess().then(process => {
           let foundConnection = this.connections.find(i => i.pid === process.pid)
 
           if (!foundConnection) {
-            conn.pid = process.pid
-            conn.status = 'connected'
+            const current = this.getCurrentConnection(conn)
+
+            current.pid = process.pid
+            current.status = 'connected'
+            current.preferredMountPoint = conn.preferredMountPoint
 
             ProcessManager.watch(process.pid)
 
             this.notify(`'${conn.name}' tracked using alternative method`)
+          } else {
+            throw new Error('Process not found')
           }
+        }).catch(error => {
+          const current = this.getCurrentConnection(conn)
+
+          current.pid = null
+          current.status = 'disconnected'
+
+          this.notify(`Can't connect to '${conn.name}': ${error}`, 'error-icon')
         })
       } else {
-        conn.pid = null
-        conn.status = 'disconnected'
+        const current = this.getCurrentConnection(conn)
+
+        current.pid = null
+        current.status = 'disconnected'
 
         this.notify(`Process Timeout: Couldn't connect to '${conn.name}'`, 'error-icon')
       }
@@ -435,6 +447,62 @@ export default {
         text-align: center;
         color: fade(contrast(@main-color), 20%);
       }
+    }
+
+    .toast {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      max-width: calc(100% - 32px);
+      padding: 6px 6px 6px 16px;
+      border-radius: 10px;
+      background: lighten(@main-color, 14%);
+      box-shadow: 0 6px 20px fade(#000, 35%);
+      color: contrast(@main-color);
+      font-size: 13px;
+      transform: translateX(-50%);
+
+      &.above-debug-panel {
+        bottom: @debug-panel-height + 16px;
+      }
+
+      .message {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      button {
+        margin-left: 14px;
+        padding: 7px 12px;
+        border: none;
+        border-radius: 6px;
+        outline: none;
+        background: transparent;
+        color: lighten(@primary-color, 24%);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover,
+        &:focus {
+          background: fade(contrast(@main-color), 10%);
+        }
+      }
+    }
+
+    .toast-enter-active,
+    .toast-leave-active {
+      transition: opacity 150ms, transform 150ms;
+    }
+
+    .toast-enter,
+    .toast-leave-to {
+      opacity: 0;
+      transform: translate(-50%, 8px);
     }
 
     .debug-panel {
@@ -507,12 +575,6 @@ export default {
 
     button {
       width: 100%;
-    }
-
-    .sep {
-      width: 100%;
-      border-bottom: 1px solid fade(contrast(@main-color), 5%);
-      margin-bottom: 5px;
     }
   }
 }

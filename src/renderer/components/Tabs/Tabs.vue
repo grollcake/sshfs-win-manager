@@ -1,7 +1,7 @@
 <template>
   <div class="tabs-container">
     <div class="tabs-selector">
-      <button v-for="tab in tabs" :key="tab.label" class="tab-selector" :class="{'tab-selector--selected': tab.isActive}" @click="select(tab)">
+      <button type="button" v-for="tab in tabs" :key="tab.label" class="tab-selector" :class="{'tab-selector--selected': tab.isActive}" @click="select(tab)">
         {{tab.label}}
       </button>
     </div>
@@ -21,6 +21,10 @@ export default {
       })
 
       tab.isActive = true
+    },
+
+    selectIndex (index) {
+      this.select(this.tabs[index])
     }
   },
 
@@ -40,22 +44,34 @@ export default {
 
 <style lang="less" scoped>
 .tabs-container {
+  display: flex;
+  flex-direction: column;
+
   .tabs-selector {
-    border-bottom: 1px solid fade(contrast(@main-color), 10%);
+    flex: none;
+    padding: 0 24px;
+    border-bottom: 1px solid fade(contrast(@main-color), 8%);
 
     .tab-selector {
+      height: 38px;
+      margin-right: 22px;
       border: none;
-      height: 40px;
-      padding: 0 10px;
+      border-bottom: 2px solid transparent;
       background: transparent;
-      color: fade(contrast(@main-color), 80%);
+      color: fade(contrast(@main-color), 60%);
+      font-size: 13px;
+      font-weight: 600;
       cursor: pointer;
       outline: none;
 
+      &:hover,
+      &:focus {
+        color: contrast(@main-color);
+      }
+
       &--selected {
-        font-weight: bold;
-        color: lighten(@primary-color, 10%);
-        border-bottom: 2px solid @primary-color;
+        border-bottom-color: lighten(@primary-color, 8%);
+        color: contrast(@main-color);
       }
     }
   }

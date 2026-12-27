@@ -30,6 +30,9 @@ export default {
 
 <style lang="less" scoped>
 .tab {
-  padding-top: 15px;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 24px;
+  overflow-y: auto;
 }
 </style>

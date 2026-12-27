@@ -32,7 +32,7 @@ function clean () {
 function build () {
   greeting()
 
-  del.sync(['dist/electron/*', '!.gitkeep'])
+  del.sync(['build/electron/*'])
 
   const tasks = ['main', 'renderer']
   const m = new Multispinner(tasks, {
@@ -99,7 +99,7 @@ function pack (config) {
 }
 
 function web () {
-  del.sync(['dist/web/*', '!.gitkeep'])
+  del.sync(['build/web/*'])
   webConfig.mode = 'production'
   webpack(webConfig, (err, stats) => {
     if (err || stats.hasErrors()) console.log(err)

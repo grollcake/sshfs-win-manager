@@ -1,32 +1,23 @@
 <template>
-  <div class="custom-cmdl-list">
-    <div v-for="param in value" :key="param.uuid" class="list-item">
-      <div class="row param">
-        <div class="name">
-          <select v-model="param.name" @input="emmitChanges" @change="paramNameChange(param)">
-            <option v-for="option in options" :key="option.name" :value="option.name" :selected="param.name === option.name">{{option.name}}</option>
-          </select>
-        </div>
-        <div class="value" v-show="getOption(param.name).type !== 'bool'">
-          <input type="text" placeholder="Param value" v-model="param.value" :disabled="getOption(param.name).type === 'bool'" @input="emmitChanges">
-        </div>
-        <div class="remove">
-          <button @click="removeParam(param)">
-            <Icon icon="trashCan"/>
-          </button>
-        </div>
+  <div class="custom-options">
+    <p v-if="value.length === 0" class="empty">No options yet. SSHFS will run without the built-in mount defaults.</p>
+
+    <div v-for="param in value" :key="param.uuid" class="option">
+      <div class="option-row">
+        <select class="control" aria-label="Option" v-model="param.name" @input="emmitChanges" @change="paramNameChange(param)">
+          <option value="" disabled>Select an option</option>
+          <option v-for="option in options" :key="option.name" :value="option.name" :disabled="isUsed(option.name, param)">{{option.name}}</option>
+        </select>
+        <input v-if="param.name && getOption(param.name).type !== 'bool'" class="control" type="text" spellcheck="false" placeholder="Value" aria-label="Value" v-model="param.value" @input="emmitChanges">
+        <button type="button" class="remove" aria-label="Remove option" @click="removeParam(param)">
+          <Icon icon="trashCan" size="20px"/>
+        </button>
       </div>
 
-      <div class="row description" v-show="getOption(param.name).name !== ''">
-        <Icon icon="info" size="20px"/> {{getOption(param.name).description}}
-      </div>
+      <p v-if="getOption(param.name).description" class="description">{{getOption(param.name).description}}</p>
     </div>
 
-    <h1 v-if="value.length === 0" class="no-data">No params added yet</h1>
-
-    <button @click="addParam" class="btn add-param" :disabled="hasEmptyParam">
-      <Icon icon="plus"/> Add param
-    </button>
+    <button type="button" class="action add" @click="addParam" :disabled="hasEmptyParam">Add option</button>
   </div>
 </template>
 
@@ -71,6 +62,10 @@ export default {
       this.emmitChanges()
     },
 
+    isUsed (name, currentParam) {
+      return this.value.some(a => a !== currentParam && a.name === name)
+    },
+
     getOption (name) {
       let option = this.options.find(a => a.name === name)
 
@@ -78,7 +73,7 @@ export default {
         option = {
           name: '',
           type: 'string',
-          description: '(Select an option)'
+          description: ''
         }
       }
 
@@ -109,79 +104,64 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.custom-cmdl-list {
-  .row {
+.custom-options {
+  padding: 14px 0;
+
+  .empty,
+  .description {
+    color: fade(contrast(@main-color), 60%);
+  }
+
+  .option {
+    margin-bottom: 12px;
+  }
+
+  .option-row {
     display: flex;
-    width: 100%;
 
-    > div {
+    .control {
       flex: 1;
+      min-width: 0;
+      margin-right: 8px;
     }
   }
 
-  .list-item {
-    border-bottom: 1px dashed fade(contrast(@main-color), 5%);
-    padding: 5px 0;
-
-    .param {
-      select,
-      input,
-      button {
-        height: 35px;
-        width: 100%;
-      }
-  
-      select {
-        padding: 0 10px;
-      }
-  
-      .value {
-        margin-left: 10px;
-      }
-  
-      .remove {
-        flex: 0 0 35px;
-        margin-left: 10px;
-  
-        button {
-          border: none;
-          border-radius: 50px;
-          background: fade(contrast(@main-color), 3%);
-          fill: @danger-color;
-          outline: none;
-          cursor: pointer;
-  
-          &:hover {
-            background: fade(contrast(@main-color), 8%);
-          }
-  
-          svg {
-            width: 23px;
-          }
-        }
-      }
-    }
-
-    .description {
-      font-size: 10pt;
-      color: fade(@primary-color, 70%);
-      margin-top: 5px;
-
-      svg {
-        fill: fade(@primary-color, 80%);
-        margin-right: 5px;
-      }
-    }
-  }
-
-  .add-param {
+  .description {
     margin-top: 5px;
+    font-size: 12px;
   }
 
-  .no-data {
-    font-size: 15pt;
-    color: fade(contrast(@main-color), 20%);
-    margin: 9px 0;
+  .remove {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 36px;
+    height: 36px;
+    border: none;
+    border-radius: 8px;
+    outline: none;
+    background: transparent;
+    fill: fade(contrast(@main-color), 60%);
+    cursor: pointer;
+
+    &:hover,
+    &:focus {
+      background: fade(@danger-color, 20%);
+      fill: #ff7b86;
+    }
+  }
+
+  .empty {
+    margin-bottom: 12px;
+  }
+
+  .add {
+    margin-left: 0;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
   }
 }
 </style>

@@ -1,10 +1,8 @@
 <template>
   <div class="item">
-    <transition name="reveal-to-right">
-      <div v-show="showMoveGrip" class="grip">
-        <Icon icon="grip"/>
-      </div>
-    </transition>
+    <div class="grip" title="Drag to reorder">
+      <Icon icon="grip"/>
+    </div>
 
     <div class="icon">
       <Icon icon="cloudDrive"/>
@@ -25,12 +23,12 @@
       </div>
     </div>
 
-    <div class="controls">
-      <button v-show="isConnected" @click="$emit('open', conn.mountPoint === 'auto' ? conn.preferredMountPoint : conn.mountPoint)">
-        <Icon icon="openFolder"/>
-      </button>
+    <button type="button" class="edit" :disabled="isBusy" :title="isBusy ? 'Disconnect to edit' : 'Edit'" aria-label="Edit" @click="$emit('edit', conn)">
+      <Icon icon="pen"/>
+    </button>
 
-      <button v-show="showConnectButton" :class="{ 'success': isConnected, 'connecting-disconnecting': isConnectingOrDisconnecting }" :disabled="isConnectingOrDisconnecting" @click="$emit(isConnected ? 'disconnect' : 'connect', conn)">
+    <div class="controls">
+      <button :class="{ 'success': isConnected, 'connecting-disconnecting': isConnectingOrDisconnecting }" :disabled="isConnectingOrDisconnecting" @click="$emit(isConnected ? 'disconnect' : 'connect', conn)">
         <svg v-show="isConnectingOrDisconnecting" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
           <circle cx="50" cy="50" fill="none" stroke-width="10" r="35" stroke-dasharray="164.93361431346415 56.97787143782138" transform="rotate(108.558 50 50)">
             <animateTransform attributeName="transform" type="rotate" repeatCount="indefinite" dur="1s" values="0 50 50;360 50 50" keyTimes="0;1"></animateTransform>
@@ -38,18 +36,6 @@
         </svg>
         
         <Icon v-show="!isConnectingOrDisconnecting" :icon="isConnected ? 'plugConnected' : 'plugDisconnected'"/>
-      </button>
-
-      <button v-show="showDeleteButton" class="danger" @click="$emit('delete', conn)">
-        <Icon icon="trashCan"/>
-      </button>
-
-      <button v-tooltip="'Duplicate connection'" v-show="isEditing" @click="$emit('clone', conn)">
-        <Icon icon="duplicate"/>
-      </button>
-
-      <button v-show="isEditing" class="success" @click="$emit('edit', conn)">
-        <Icon icon="pen"/>
       </button>
     </div>
   </div>
@@ -69,12 +55,6 @@ export default {
     conn: {
       type: Object,
       required: true
-    },
-
-    mode: {
-      type: String,
-      required: false,
-      default: 'none'
     }
   },
 
@@ -87,20 +67,8 @@ export default {
       return this.conn.status === 'connecting' || this.conn.status === 'disconnecting'
     },
 
-    showConnectButton () {
-      return this.mode === 'none' || this.isConnected || this.isConnectingOrDisconnecting
-    },
-
-    isEditing () {
-      return this.mode === 'edit' && !this.isConnected && !this.isConnectingOrDisconnecting
-    },
-
-    showMoveGrip () {
-      return this.mode === 'edit'
-    },
-
-    showDeleteButton () {
-      return this.mode === 'delete' && !this.isConnected && !this.isConnectingOrDisconnecting
+    isBusy () {
+      return this.isConnected || this.isConnectingOrDisconnecting
     },
 
     mountPointLabel () {
@@ -127,7 +95,16 @@ export default {
   transition: background-color 200ms;
 
   &:hover {
-    background-color: fade(contrast(@main-color), 1%);
+    background-color: fade(contrast(@main-color), 3%);
+
+    .grip {
+      opacity: 1;
+    }
+  }
+
+  &:hover .edit:enabled,
+  .edit:focus {
+    opacity: 1;
   }
 
   > div {
@@ -136,14 +113,16 @@ export default {
   }
 
   .grip {
-    flex: 0 0 40px;
+    flex: 0 0 24px;
     text-align: center;
     margin: auto 0;
+    opacity: 0;
+    transition: opacity 120ms;
     cursor: ns-resize;
 
     svg {
-      fill: fade(contrast(@main-color), 10%);
-      width: 20px;
+      fill: fade(contrast(@main-color), 40%);
+      width: 18px;
     }
   }
 
@@ -176,9 +155,12 @@ export default {
     }
 
     .details {
-      color: fade(contrast(@main-color), 20%);
+      color: fade(contrast(@main-color), 55%);
       font-size: 11pt;
       margin-top: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .local-path {
@@ -195,6 +177,33 @@ export default {
       font-size: 10pt;
       color: @main-color;
       font-weight: bold;
+    }
+  }
+
+  .edit {
+    flex: 0 0 36px;
+    height: 36px;
+    margin: auto 6px auto 12px;
+    padding: 8px;
+    border: none;
+    border-radius: 8px;
+    outline: none;
+    background: transparent;
+    fill: fade(contrast(@main-color), 80%);
+    opacity: 0.5;
+    transition: opacity 120ms;
+    cursor: pointer;
+
+    &:hover,
+    &:focus {
+      background: fade(contrast(@main-color), 10%);
+      fill: contrast(@main-color);
+    }
+
+    &:disabled {
+      opacity: 0.15;
+      background: transparent;
+      cursor: default;
     }
   }
 
@@ -242,19 +251,6 @@ export default {
         }
       }
 
-      &.danger {
-        background: @danger-color;
-        fill: contrast(@danger-color);
-
-        &:hover {
-          background: lighten(@danger-color, 10%);
-        }
-
-        &:active {
-          background: darken(@danger-color, 10%);
-        }
-      }
-
       &.connecting-disconnecting {
         cursor: default;
 
@@ -268,13 +264,5 @@ export default {
       }
     }
   }
-}
-
-.reveal-to-right-enter-active, .reveal-to-right-leave-active {
-  transition: all .5s;
-}
-.reveal-to-right-enter, .reveal-to-right-leave-to {
-  opacity: 0;
-  flex: 0 !important;
 }
 </style>
